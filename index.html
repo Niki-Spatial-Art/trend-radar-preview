@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta name="radar-mode" content="published">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ed">
+  <title>潮流雷达 · 全球消费情报</title>
+  <link rel="icon" href="assets/radar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="header"><div class="shell header-inner">
+    <a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">✳</span>潮流雷达<span class="brand-en">TREND RADAR</span></a>
+    <nav id="nav" aria-label="栏目">
+      <a href="#home" data-tab="home">总览</a><a href="#trends" data-tab="trends">全球趋势</a><a href="#interiors" data-tab="interiors">家居风格</a><a href="#lifestyle" data-tab="lifestyle">生活方式</a><a href="#market" data-tab="market">市场反馈</a>
+    </nav>
+    <button class="refresh" id="refresh" type="button"><span aria-hidden="true">↻</span> 更新情报</button>
+  </div></header>
+  <main class="shell">
+    <div class="status-line"><span class="status-dot" aria-hidden="true"></span><span id="status" role="status">正在读取情报</span><a href="#sources">订阅源与选型 ↗</a></div>
+    <section id="intro"></section>
+    <section id="content"></section>
+  </main>
+  <footer class="shell footer"><a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">✳</span>潮流雷达</a><span>全球消费情报</span><a href="#sources">来源与数据口径</a></footer>
+  <template id="filters-template">
+    <form class="filters" role="search">
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索商品、风格或来源" aria-label="搜索商品、风格或来源"></label>
+      <label class="select-label"><span>市场</span><select id="region" aria-label="市场"></select></label>
+    </form>
+  </template>
+</body>
+</html>
