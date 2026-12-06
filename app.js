@@ -161,7 +161,7 @@ function homeStories() {
 function hero() {
   const f = data.featured;
   return '<div class="hero"><div class="hero-copy"><p class="kicker">全球消费情报</p>' +
-    '<h1><em>奇妙屋</em></h1><p>看最近流行什么，哪些商品已经出现购买需求，以及今天还要核查什么。</p>' +
+    '<h1><em>灵感奇妙屋</em></h1><p>看全球流行，找装修灵感，查商品销量。</p>' +
     '<a class="hero-link" href="#market">查看市场反馈 <span aria-hidden="true">↗</span></a></div>' +
     '<div class="hero-image"><img src="' + text(f.image) + '" alt="有原木柜、暖色花瓶和奶油色布艺的客厅"><span class="hero-caption">家居风格 · 场景示意</span></div></div>' +
     '<div class="strip"><div><strong>发现趋势</strong><span>全球新品与地区潮流</span></div>' +
