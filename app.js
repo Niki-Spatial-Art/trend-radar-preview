@@ -31,6 +31,17 @@ function url(value) {
 function link(u, label, css = "") {
   return '<a class="' + css + '" href="' + url(u) + '" target="_blank" rel="noopener noreferrer">' + text(label) + '</a>';
 }
+function hasChineseTitle(story) {
+  return story.translation !== "pending";
+}
+function chineseSummary(story) {
+  if (!story.originalSummary || story.lang === "zh") return story.summary;
+  const translated = story.summary && story.summary !== story.originalSummary && /[\u3400-\u9fff]/.test(story.summary);
+  return translated ? story.summary : "中文摘要待更新";
+}
+function originalButton(id) {
+  return '<button class="original" type="button" data-id="' + text(id) + '">对照原文</button>';
+}
 function card(story, repeatedImages) {
   const isLive = Boolean(story.originalTitle);
   let picture = "";
@@ -39,21 +50,21 @@ function card(story, repeatedImages) {
   } else if (!isLive && story.image) {
     picture = '<div class="card-photo"><img src="' + text(story.image) + '" alt="" loading="lazy"><span class="card-photo-label">示意图</span></div>';
   }
-  const viewOriginal = isLive && (story.originalTitle !== story.title || story.originalSummary !== story.summary);
+  const summary = chineseSummary(story);
   return '<article class="card" data-story="' + text(story.id) + '">' + picture +
     '<div class="card-body"><div class="meta"><span class="tag">' + text(story.category) + '</span><span>' + text(story.region) + '</span><span>' + text(story.date || "来源未标日期") + '</span></div>' +
     '<h3>' + link(story.url, story.title) + '</h3>' +
-    (story.summary ? '<p>' + text(story.summary) + '</p>' : '') +
-    (isLive && story.translation === "pending" ? '<span class="meta">待翻译 · 来源原文</span>' : '') +
+    (summary ? '<p>' + text(summary) + '</p>' : '') +
     '<div class="card-foot"><span class="meta">' + text(story.source) + ' · ' + text(story.type) + '</span>' +
-    (viewOriginal ? '<button class="original" type="button" data-id="' + text(story.id) + '">对照原文</button>' : link(story.url, "阅读原文 ↗", "text-link")) +
+    (isLive && story.lang !== "zh" ? originalButton(story.id) : link(story.url, "阅读原文 ↗", "text-link")) +
     '</div></div></article>';
 }
 function marketTable(rows) {
   if (!rows.length) return '<div class="empty">当前市场没有匹配的交易案例。</div>';
   return '<div class="table-wrap" tabindex="0" aria-label="市场反馈表"><table><thead><tr><th scope="col">商品、品类或报道</th><th scope="col">市场</th><th scope="col">可见数据</th><th scope="col">数据口径</th><th scope="col">继续核查</th></tr></thead><tbody>' +
     rows.map(row => '<tr><td><strong>' + text(row.title) + '</strong><small>' + text(row.category) + '</small></td><td>' + text(row.region) + '</td>' +
-      '<td><span class="metric">' + text(row.metric) + '</span><small>' + text(row.period) + '</small></td><td><span class="tag market">' + text(row.type) + '</span><small>' + text(row.detail) + '</small></td><td>' + text(row.action) + '<br>' + link(row.url, row.source + " ↗", "text-link") + '</td></tr>').join("") +
+      '<td><span class="metric">' + text(row.metric) + '</span><small>' + text(row.period) + '</small></td><td><span class="tag market">' + text(row.type) + '</span><small>' + text(row.detail) + '</small></td><td>' + text(row.action) + '<br>' + link(row.url, row.source + " ↗", "text-link") +
+      (row.originalId ? '<br>' + originalButton(row.originalId) : '') + '</td></tr>').join("") +
     '</tbody></table></div>';
 }
 const salesKey = "trend-radar.sales.v1";
@@ -148,6 +159,7 @@ function combined(category) {
   const seen = new Set();
   return [...state.articles, ...data.stories].filter(item => {
     if (category && item.category !== category) return false;
+    if (!hasChineseTitle(item)) return false;
     const key = item.url + "|" + item.title;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -198,24 +210,27 @@ function marketBrief(items) {
   const older = items.filter(item => item.date !== today);
   return [...diverse(front), ...diverse(older)].slice(0, dailyTargets["市场"]).map(item => ({
     title:item.title, category:item.date === today ? "今日发布" : "近期报道", region:item.region,
-    metric:"市场报道", period:item.date || "来源未标日期", type:"原文资讯",
-    detail:item.summary, action:"查看报道", source:item.source, url:item.url
+    metric:"市场报道", period:item.date || "来源未标日期", type:"来源报道",
+    detail:chineseSummary(item), action:"查看报道", source:item.source, url:item.url,
+    originalId:item.originalTitle && item.lang !== "zh" ? item.id : null
   }));
 }
 function homeStories() {
   const today = beijingDate();
   return ["趋势","家居","生活方式"].map(category => {
     const items = combined(category);
-    return items.find(item => item.date === today && item.translation !== "pending") || items[0];
+    return items.find(item => item.date === today) || items[0];
   }).filter(Boolean);
 }
 function hero() {
   const cover = state.cover;
   const article = cover && state.articles.find(item => item.id === cover.id);
+  const coverTitle = article && hasChineseTitle(article) ? article.title :
+    cover?.translation && cover.translation !== "pending" ? cover.title : "家居风格";
   const fallback = text(data.featured.image);
   const figure = cover?.image?.startsWith("https://") ?
     '<img src="' + url(cover.image) + '" data-fallback="' + fallback + '" alt="" fetchpriority="high" referrerpolicy="no-referrer">' +
-    link(cover.url, "封面 · " + (article?.title || cover.title) + " · " + cover.source + " ↗", "hero-caption") :
+    link(cover.url, "封面 · " + coverTitle + " · " + cover.source + " ↗", "hero-caption") :
     '<img src="' + fallback + '" alt="客厅场景示意"><span class="hero-caption">家居风格 · 场景示意</span>';
   return '<div class="hero"><div class="hero-copy"><p class="kicker">全球消费情报</p>' +
     '<h1><em>灵感奇妙屋</em></h1><p>看全球流行，找装修灵感，查商品销量。</p>' +
@@ -304,9 +319,9 @@ function renderStatus() {
   else if (state.updated) {
     const when = new Date(state.updated).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false, month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit" });
     const ok = state.feeds.filter(feed => feed.ok).length;
-    const chinese = state.articles.filter(article => article.translation !== "pending").length;
+    const chinese = state.articles.filter(hasChineseTitle).length;
     const late = published && Date.now() - Date.parse(state.updated) > 9 * 3600000;
-    statusLine.textContent = (late ? "最近成功更新：" : "") + "北京时间 " + when + " · " + ok + "/" + state.feeds.length + " 个来源 · " + state.articles.length + " 条情报 · " + chinese + " 条中文" + (late ? " · 更新延迟" : "");
+    statusLine.textContent = (late ? "最近成功更新：" : "") + "北京时间 " + when + " · " + ok + "/" + state.feeds.length + " 个来源 · " + chinese + " 条中文情报" + (chinese < state.articles.length ? " · " + (state.articles.length - chinese) + " 条待译" : "") + (late ? " · 更新延迟" : "");
   } else statusLine.textContent = "准备采集 · 可先浏览案例";
   refresh.disabled = state.running || !apiAvailable || published;
 }
@@ -349,7 +364,7 @@ document.addEventListener("click", event => {
   dialog.className = "article-dialog";
   dialog.innerHTML = '<form method="dialog"><button autofocus type="submit" aria-label="关闭">×</button></form>' +
     '<p class="meta">' + text(item.source) + ' · ' + text(item.date) + '</p><h2>' + text(item.title) + '</h2>' +
-    '<p>' + text(item.summary) + '</p><hr><h3>' + text(item.originalTitle) + '</h3><p>' + text(item.originalSummary) + '</p>' +
+    '<p>' + text(chineseSummary(item)) + '</p><hr><h3>' + text(item.originalTitle) + '</h3><p>' + text(item.originalSummary) + '</p>' +
     link(item.url, "打开来源原文 ↗", "text-link");
   dialog.addEventListener("close", () => dialog.remove(), {once:true});
   document.body.append(dialog);
