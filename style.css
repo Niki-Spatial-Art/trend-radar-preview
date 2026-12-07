@@ -39,6 +39,11 @@ h1,h2,h3,p{margin:0}
 .hero-image{background:#555142;position:relative;min-height:330px}
 .hero-image img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 53%}
 .hero-caption{position:absolute;bottom:13px;right:13px;padding:7px 10px;background:#22251bdd;color:#fffdf6;border-radius:4px;font-size:11px}
+.hero-caption{max-width:calc(100% - 26px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.hero-caption:hover{text-decoration:underline;text-underline-offset:3px}
+.archive{margin:24px 0;color:var(--ink)}
+.archive summary{cursor:pointer;padding:13px 15px;background:#eeeadf;border-radius:7px;font-size:13px;font-weight:700}
+.archive-content{margin-top:14px}
 .strip{display:grid;grid-template-columns:repeat(3,1fr);padding:17px 0;border-bottom:1px solid var(--line)}
 .strip div{padding:0 17px;border-right:1px solid var(--line);min-width:0}
 .strip div:first-child{padding-left:0}.strip div:last-child{border-right:0}

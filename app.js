@@ -19,6 +19,8 @@ const regions = ["全部市场","中国","韩国","日本","北美","欧洲","�
 let state = { articles: [], feeds: [], updated: null, running: false };
 let tab = "";
 let pollTimer;
+const dailyTargets = {"趋势":9,"家居":6,"生活方式":6,"市场":6};
+const beijingDate = (date = new Date()) => new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Shanghai"}).format(date);
 const text = (value) => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
 })[char]);
@@ -38,7 +40,7 @@ function card(story, repeatedImages) {
     picture = '<div class="card-photo"><img src="' + text(story.image) + '" alt="" loading="lazy"><span class="card-photo-label">示意图</span></div>';
   }
   const viewOriginal = isLive && (story.originalTitle !== story.title || story.originalSummary !== story.summary);
-  return '<article class="card">' + picture +
+  return '<article class="card" data-story="' + text(story.id) + '">' + picture +
     '<div class="card-body"><div class="meta"><span class="tag">' + text(story.category) + '</span><span>' + text(story.region) + '</span><span>' + text(story.date || "来源未标日期") + '</span></div>' +
     '<h3>' + link(story.url, story.title) + '</h3>' +
     (story.summary ? '<p>' + text(story.summary) + '</p>' : '') +
@@ -49,7 +51,7 @@ function card(story, repeatedImages) {
 }
 function marketTable(rows) {
   if (!rows.length) return '<div class="empty">当前市场没有匹配的交易案例。</div>';
-  return '<div class="table-wrap" tabindex="0" aria-label="市场反馈表"><table><thead><tr><th scope="col">商品或品类</th><th scope="col">市场</th><th scope="col">可见数据</th><th scope="col">数据口径</th><th scope="col">继续核查</th></tr></thead><tbody>' +
+  return '<div class="table-wrap" tabindex="0" aria-label="市场反馈表"><table><thead><tr><th scope="col">商品、品类或报道</th><th scope="col">市场</th><th scope="col">可见数据</th><th scope="col">数据口径</th><th scope="col">继续核查</th></tr></thead><tbody>' +
     rows.map(row => '<tr><td><strong>' + text(row.title) + '</strong><small>' + text(row.category) + '</small></td><td>' + text(row.region) + '</td>' +
       '<td><span class="metric">' + text(row.metric) + '</span><small>' + text(row.period) + '</small></td><td><span class="tag market">' + text(row.type) + '</span><small>' + text(row.detail) + '</small></td><td>' + text(row.action) + '<br>' + link(row.url, row.source + " ↗", "text-link") + '</td></tr>').join("") +
     '</tbody></table></div>';
@@ -152,18 +154,73 @@ function combined(category) {
     return true;
   });
 }
+function diverse(items) {
+  const first = [];
+  const rest = [];
+  const perSource = new Map();
+  const perRegion = new Map();
+  for (const item of items) {
+    const source = item.sourceId || item.source;
+    const sourceCount = perSource.get(source) || 0;
+    const regionCount = perRegion.get(item.region) || 0;
+    if (sourceCount >= 2 || regionCount >= 3) {
+      rest.push(item);
+      continue;
+    }
+    first.push(item);
+    perSource.set(source, sourceCount + 1);
+    perRegion.set(item.region, regionCount + 1);
+  }
+  return [...first, ...rest];
+}
+function dailySections(items, category, filtered) {
+  if (filtered) return cards(items);
+  const today = beijingDate();
+  const fresh = diverse(items.filter(item => item.originalTitle && item.date === today));
+  const previous = items.filter(item => !fresh.includes(item));
+  const target = dailyTargets[category];
+  const recentLimit = beijingDate(new Date(Date.now() - 3 * 86400000));
+  const supplement = diverse(previous.filter(item => item.originalTitle && item.date >= recentLimit && item.date < today))
+    .slice(0, Math.max(target - fresh.length, 0));
+  const archive = previous.filter(item => !supplement.includes(item));
+  const datesLabel = fresh.length + " 条 · 北京时间 · 每日目标 " + target + " 条";
+  return section("今日发布", datesLabel, fresh.length ? cards(fresh) : '<div class="empty">今天的来源文章正在汇集。</div>') +
+    (supplement.length ? section("近三日补充", "这些报道按原发布日期展示。", cards(supplement)) : "") +
+    (archive.length ? '<details class="archive"><summary>较早内容 · ' + archive.length + ' 条</summary>' +
+      '<div class="archive-content"></div></details>' : "");
+}
+function evidenceRows() {
+  return [...data.evidence].sort((a,b) => (b.date || "").localeCompare(a.date || ""));
+}
+function marketBrief(items) {
+  const today = beijingDate();
+  const front = items.filter(item => item.date === today);
+  const older = items.filter(item => item.date !== today);
+  return [...diverse(front), ...diverse(older)].slice(0, dailyTargets["市场"]).map(item => ({
+    title:item.title, category:item.date === today ? "今日发布" : "近期报道", region:item.region,
+    metric:"市场报道", period:item.date || "来源未标日期", type:"原文资讯",
+    detail:item.summary, action:"查看报道", source:item.source, url:item.url
+  }));
+}
 function homeStories() {
+  const today = beijingDate();
   return ["趋势","家居","生活方式"].map(category => {
     const items = combined(category);
-    return items.slice(0, 4).find(item => item.translation && item.translation !== "pending") || items[0];
+    return items.find(item => item.date === today && item.translation !== "pending") || items[0];
   }).filter(Boolean);
 }
 function hero() {
-  const f = data.featured;
+  const cover = state.cover;
+  const article = cover && state.articles.find(item => item.id === cover.id);
+  const fallback = text(data.featured.image);
+  const figure = cover?.image?.startsWith("https://") ?
+    '<img src="' + url(cover.image) + '" data-fallback="' + fallback + '" alt="" fetchpriority="high" referrerpolicy="no-referrer">' +
+    link(cover.url, "封面 · " + (article?.title || cover.title) + " · " + cover.source + " ↗", "hero-caption") :
+    '<img src="' + fallback + '" alt="客厅场景示意"><span class="hero-caption">家居风格 · 场景示意</span>';
   return '<div class="hero"><div class="hero-copy"><p class="kicker">全球消费情报</p>' +
     '<h1><em>灵感奇妙屋</em></h1><p>看全球流行，找装修灵感，查商品销量。</p>' +
     '<a class="hero-link" href="#market">查看市场反馈 <span aria-hidden="true">↗</span></a></div>' +
-    '<div class="hero-image"><img src="' + text(f.image) + '" alt="有原木柜、暖色花瓶和奶油色布艺的客厅"><span class="hero-caption">家居风格 · 场景示意</span></div></div>' +
+    '<div class="hero-image">' + figure + '</div></div>' +
     '<div class="strip"><div><strong>发现趋势</strong><span>全球新品与地区潮流</span></div>' +
     '<div><strong>搜集案例</strong><span>家居风格与生活方式</span></div>' +
     '<div><strong>检查需求</strong><span>成交、估算和平台排名</span></div></div>';
@@ -177,12 +234,19 @@ function filterLoop() {
   const match = (row) => (region.value === "全部市场" || row.region === region.value) &&
     (!keyword || [row.title,row.summary,row.originalTitle,row.source,row.category,row.detail].some(value => String(value || "").toLocaleLowerCase().includes(keyword)));
   const list = combined(headings[tab][2]).filter(match);
+  const filtered = Boolean(keyword || region.value !== "全部市场");
   const ebay = new URL("https://www.ebay.com/sch/i.html");
   if (keyword) ebay.search = new URLSearchParams({_nkw:query.value.trim(),LH_Sold:"1",LH_Complete:"1"});
   result.innerHTML = tab === "market" ?
-    section("有来源的市场案例","按数据口径阅读，近期订单需要到目标站点复核。",marketTable(data.evidence.filter(match))) +
-    section("继续查销量","选择和拟销售市场一致的平台。",links(data.tools), keyword ? link(ebay.href, "查 eBay 已售商品 ↗", "text-link") : "") +
-    section("近期零售与消费研究","自动更新的公开报道。",cards(list)) : cards(list);
+    dailySections(list, "市场", filtered) +
+    section("核实的市场数据","购买记录、订单、众筹和估算均附统计周期与来源。",marketTable(evidenceRows().filter(match))) +
+    section("继续查销量","选择和拟销售市场一致的平台。",links(data.tools), keyword ? link(ebay.href, "查 eBay 已售商品 ↗", "text-link") : "") :
+    dailySections(list, headings[tab][2], filtered);
+  const archiveNode = result.querySelector(".archive");
+  if (archiveNode) archiveNode.addEventListener("toggle", () => {
+    const recent = new Set([...result.querySelectorAll(".section .card[data-story]")].map(el => el.dataset.story));
+    if (archiveNode.open) archiveNode.querySelector(".archive-content").innerHTML = cards(list.filter(item => !recent.has(item.id)));
+  }, {once:true});
 }
 function sourceContent() {
   const results = new Map(state.feeds.map(item => [item.id, item]));
@@ -208,7 +272,7 @@ function render(preserve = false) {
   if (tab === "home") {
     intro.innerHTML = hero();
     content.innerHTML = section(state.articles.length ? "最新情报" : "可查案例", state.articles.length ? "汇总各栏目近期发布的报道。" : "收录可回查原文的选品、风格与生活方式案例。", cards(homeStories()), '<a class="text-link" href="#trends">查看全球趋势 ↗</a>') +
-      section("市场反馈","查看有公开出处的商品与品类数据。",marketTable(data.evidence.slice(0,3)),'<a class="text-link" href="#market">全部反馈 ↗</a>');
+      section("市场反馈",state.articles.length ? "随采集更新的零售和消费报道。" : "查看有公开出处的商品与品类数据。",marketTable(state.articles.length ? marketBrief(combined("市场")) : evidenceRows().slice(0,6)),'<a class="text-link" href="#market">全部反馈 ↗</a>');
   } else {
     const [title,note] = headings[tab];
     intro.innerHTML = '<div class="page-title"><h1>' + text(title) + '</h1><p>' + text(note) + '</p></div>';
@@ -299,7 +363,15 @@ document.addEventListener("load", event => {
   }
 }, true);
 document.addEventListener("error", event => {
-  if (event.target instanceof HTMLImageElement) event.target.closest(".card-photo")?.remove();
+  const picture = event.target;
+  if (!(picture instanceof HTMLImageElement)) return;
+  if (picture.dataset.fallback) {
+    picture.src = picture.dataset.fallback;
+    delete picture.dataset.fallback;
+    const caption = picture.parentElement.querySelector(".hero-caption");
+    caption?.removeAttribute("href");
+    if (caption) caption.textContent = "家居风格 · 场景示意";
+  } else picture.closest(".card-photo")?.remove();
 }, true);
 render();
 renderStatus();
